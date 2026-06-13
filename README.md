@@ -7,9 +7,37 @@ Yakındaki WiFi router'larını tarar ve her biri için şunları yazdırır:
 - **RSSI** — dBm cinsinden sinyal gücü (taramalar arası yumuşatılmış)
 - **Tahmini mesafe** (metre)
 
-Konumu bilinen 3 veya daha fazla router ("çapa" / anchor) varsa,
-trilaterasyon ile ESP32'nin 2 boyutlu konumunu da tahmin eder.
-Hiçbir router'a bağlanmak gerekmez — tarama tek başına tüm veriyi sağlar.
+Cihaz **APSTA modunda** çalışır: kendi WiFi ağını (`ESP32-Konum`) açar ve
+üzerinde bir **web arayüzü** sunar; aynı anda çevreyi tarar. Telefon veya
+bilgisayardan bu ağa bağlanıp tarayıcıdan canlı veriyi görür, mesafe
+kalibrasyonunu buradan yaparsınız. Hiçbir dış router'a bağlanmak gerekmez.
+
+## Web arayüzü ile kullanım
+
+1. Cihazı yükleyip çalıştırın (`idf.py -p COMx flash monitor`).
+2. Telefon/bilgisayarınızdan **ESP32-Konum** WiFi ağına bağlanın
+   (şifre **12345678**).
+3. Tarayıcıdan **http://192.168.4.1** adresini açın.
+4. Çevredeki ağların SSID, MAC, dBm (min..max aralığı), kanal ve tahmini
+   mesafesi canlı olarak listelenir.
+
+### 10 saniyelik kalibrasyon
+
+Sinyal gücü aynı noktada bile dalgalandığı için kalibrasyon bir aralık toplar:
+
+1. Tablodan bir ağın yanındaki **Seç** düğmesine basın.
+2. O ağa olan gerçek mesafenizi metre olarak girin.
+3. **Ölçümü Başlat (10 sn)**'a basın ve 10 sn aynı noktada durun — cihaz
+   o süre boyunca hızlı tarama yapıp dBm örneklerini toplar, min/maks/ortalama
+   aralığını gösterir.
+4. Başka bir mesafeye geçip (örn. 1 m → 2 m → 4 m) tekrarlayın.
+5. En az 2 farklı mesafe ölçüldüğünde `RSSI@1m` ve `n` (yol kaybı üssü)
+   doğrusal regresyonla otomatik güncellenir; tüm mesafe tahminleri anında
+   düzelir. **Noktaları Sıfırla** ile baştan başlayabilirsiniz.
+
+Konumu bilinen 3 veya daha fazla router ("çapa" / anchor) `main.c` içindeki
+`ANCHORS[]` dizisine girilirse, kalibre edilmiş modelle trilaterasyon yapıp
+2 boyutlu konumu seri monitöre yazdırır.
 
 ## Derleme ve yükleme
 

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 WiFi Konum</title>
+<style>
+  :root { --bg:#0f1220; --card:#1a1f35; --txt:#e7ebff; --muted:#8a93b8; --acc:#5b8cff; --ok:#37d99a; --warn:#ffcf5b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:16px 20px; background:var(--card); position:sticky; top:0; box-shadow:0 2px 8px #0006; }
+  header h1 { margin:0; font-size:18px; }
+  header .sub { color:var(--muted); font-size:12px; margin-top:4px; }
+  main { padding:16px; max-width:980px; margin:0 auto; }
+  .card { background:var(--card); border-radius:12px; padding:14px 16px; margin-bottom:16px; }
+  .card h2 { margin:0 0 10px; font-size:15px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid #2a3152; white-space:nowrap; }
+  th { color:var(--muted); font-weight:600; }
+  td.mac { font-family:ui-monospace,monospace; color:var(--muted); }
+  tr:hover td { background:#202745; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; }
+  .bar { height:6px; background:#2a3152; border-radius:6px; overflow:hidden; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,#ff5b6e,#ffcf5b,#37d99a); }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:8px 12px; font-size:13px; cursor:pointer; }
+  button.ghost { background:#2a3152; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  input { background:#0f1322; border:1px solid #2a3152; color:var(--txt); border-radius:8px; padding:8px; font-size:13px; width:90px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .muted { color:var(--muted); font-size:12px; }
+  .model b { color:var(--ok); }
+  .countdown { font-size:28px; font-weight:700; color:var(--warn); }
+  .selbox { font-family:ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ESP32-S3 · WiFi Sinyal & Konum</h1>
+  <div class="sub">Çevredeki ağların dBm, MAC ve tahmini mesafesi · canlı</div>
+</header>
+<main>
+
+  <div class="card model">
+    <h2>Mesafe Modeli</h2>
+    <div class="muted">mesafe = 10 ^ ((RSSI@1m − rssi) / (10 · n))</div>
+    <div style="margin-top:6px">RSSI@1m = <b id="m_r1">?</b> dBm &nbsp;·&nbsp; n (yol kaybı üssü) = <b id="m_n">?</b></div>
+    <div class="muted" id="m_src" style="margin-top:4px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Ağlar <span class="muted" id="ap_count"></span></h2>
+    <table>
+      <thead><tr><th>SSID</th><th>MAC (BSSID)</th><th>dBm</th><th>min..max</th><th>kanal</th><th>mesafe</th><th></th></tr></thead>
+      <tbody id="aps"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Kalibrasyon (10 sn ölçüm)</h2>
+    <div class="muted">Bir ağ seçin, o ana mesafenizi metre olarak girin ve <b>Ölçümü Başlat</b>'a basın.
+       10 sn boyunca aynı noktada durun; cihaz dBm aralığını toplar. Sonra başka bir mesafeye geçip tekrarlayın.
+       En az 2 farklı mesafe ölçünce model otomatik güncellenir.</div>
+
+    <div class="row" style="margin-top:12px">
+      <span class="muted">Seçili ağ:</span>
+      <span class="selbox" id="sel_bssid">— (tablodan “Seç”e basın)</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label>Mesafe (m): <input id="dist" type="number" step="0.1" min="0.1" value="1.0"></label>
+      <button id="startBtn" onclick="startCalib()">Ölçümü Başlat (10 sn)</button>
+      <button class="ghost" onclick="clearPoints()">Noktaları Sıfırla</button>
+    </div>
+
+    <div id="liveBox" style="display:none; margin-top:14px; text-align:center">
+      <div class="countdown" id="cd">10.0 sn</div>
+      <div class="bar" style="margin:8px 0"><i id="cdbar" style="width:0%"></i></div>
+      <div class="muted" id="liveStats">örnek toplanıyor…</div>
+    </div>
+
+    <table style="margin-top:14px">
+      <thead><tr><th>#</th><th>mesafe (m)</th><th>ort. dBm</th><th>aralık (min..max)</th><th>örnek</th></tr></thead>
+      <tbody id="points"></tbody>
+    </table>
+  </div>
+
+  <div class="card muted">
+    Bağlantı: telefon/bilgisayarınızdan <b>ESP32-Konum</b> WiFi ağına bağlanın (şifre <b>12345678</b>),
+    tarayıcıdan <b>http://192.168.4.1</b> adresini açın.
+  </div>
+
+</main>
+
+<script>
+let selBssid = null;
+
+function rssiPill(r){
+  let c = r > -55 ? '#37d99a' : r > -70 ? '#ffcf5b' : '#ff5b6e';
+  return `<span class="pill" style="background:${c}22;color:${c}">${r.toFixed(1)}</span>`;
+}
+
+function selectAp(bssid){
+  selBssid = bssid;
+  document.getElementById('sel_bssid').textContent = bssid;
+}
+
+async function poll(){
+  try {
+    const r = await fetch('/api/scan'); const d = await r.json();
+
+    document.getElementById('m_r1').textContent = d.model.rssi1m.toFixed(1);
+    document.getElementById('m_n').textContent  = d.model.n.toFixed(2);
+    document.getElementById('m_src').textContent =
+      d.points.length >= 2 ? `${d.points.length} kalibrasyon noktasından hesaplandı`
+                           : 'varsayılan değerler — kalibre etmek için aşağıya bakın';
+
+    // networks
+    const tb = document.getElementById('aps'); tb.innerHTML = '';
+    d.aps.sort((a,b)=>b.rssi-a.rssi);
+    for (const a of d.aps){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${a.ssid || '<gizli>'}</td>
+        <td class="mac">${a.bssid}</td>
+        <td>${rssiPill(a.rssi)}</td>
+        <td class="muted">${a.min}..${a.max}</td>
+        <td>${a.ch}</td>
+        <td>${a.dist.toFixed(2)} m</td>
+        <td><button class="ghost" onclick="selectAp('${a.bssid}')">Seç</button></td>`;
+      tb.appendChild(tr);
+    }
+    document.getElementById('ap_count').textContent = `(${d.aps.length})`;
+
+    // calibration live
+    const c = d.calib, box = document.getElementById('liveBox');
+    if (c.active){
+      box.style.display = 'block';
+      const rem = (c.remaining_ms/1000);
+      document.getElementById('cd').textContent = rem.toFixed(1) + ' sn';
+      document.getElementById('cdbar').style.width = (100*(1 - c.remaining_ms/10000)).toFixed(0) + '%';
+      document.getElementById('liveStats').innerHTML = c.n > 0
+        ? `örnek: <b>${c.n}</b> · ort <b>${c.avg.toFixed(1)}</b> dBm · aralık <b>${c.min}..${c.max}</b> dBm`
+        : 'hedef ağ henüz görülmedi…';
+      document.getElementById('startBtn').disabled = true;
+    } else {
+      box.style.display = 'none';
+      document.getElementById('startBtn').disabled = false;
+    }
+
+    // points
+    const pb = document.getElementById('points'); pb.innerHTML = '';
+    d.points.forEach((p,i)=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${i+1}</td><td>${p.distance.toFixed(2)}</td>
+        <td>${p.avg.toFixed(1)}</td><td class="muted">${p.min}..${p.max}</td><td>${p.samples}</td>`;
+      pb.appendChild(tr);
+    });
+  } catch(e){ /* geçici tarama kesintisi, yoksay */ }
+}
+
+async function startCalib(){
+  if (!selBssid){ alert('Önce tablodan bir ağ seçin.'); return; }
+  const dist = parseFloat(document.getElementById('dist').value);
+  if (!(dist > 0)){ alert('Geçerli bir mesafe girin.'); return; }
+  await fetch('/api/calib/start', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({bssid:selBssid, distance:dist})});
+  poll();
+}
+
+async function clearPoints(){
+  await fetch('/api/calib/clear', {method:'POST'});
+  poll();
+}
+
+poll();
+setInterval(poll, 800);
+</script>
+</body>
+</html>
