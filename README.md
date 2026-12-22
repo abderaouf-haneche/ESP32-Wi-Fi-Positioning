@@ -95,3 +95,7 @@ bekleyin — "hangi odadayım" sorusuna yeter, santimetre hassasiyetine yetmez.
   ölçer (~1–2 m), ancak FTM destekleyen router'lar gerektirir. Alternatif:
   **parmak izi (fingerprinting)** yöntemi — bilinen noktalarda RSSI
   imzalarını kaydedin ve çalışma sırasında bunlarla eşleştirin.
+
+## Lisans
+
+MIT, bkz. [LICENSE](LICENSE).
