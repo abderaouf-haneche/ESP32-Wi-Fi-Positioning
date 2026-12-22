@@ -68,6 +68,7 @@
     <div class="row" style="margin-top:10px">
       <label>Mesafe (m): <input id="dist" type="number" step="0.1" min="0.1" value="1.0"></label>
       <button id="startBtn" onclick="startCalib()">Ölçümü Başlat (10 sn)</button>
+      <span class="muted" id="calibMsg" role="status"></span>
       <button class="ghost" onclick="clearPoints()">Noktaları Sıfırla</button>
     </div>
 
@@ -188,13 +189,22 @@ async function startCalib(){
   if (!selBssid){ alert('Önce tablodan bir ağ seçin.'); return; }
   const dist = parseFloat(document.getElementById('dist').value);
   if (!(dist > 0)){ alert('Geçerli bir mesafe girin.'); return; }
-  await fetch('/api/calib/start', {method:'POST', headers:{'Content-Type':'application/json'},
+  const msg = document.getElementById('calibMsg');
+  const r = await fetch('/api/calib/start', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({bssid:selBssid, distance:dist})});
+  let d = {};
+  try { d = await r.json(); } catch(e){}
+  if (!d.ok){
+    msg.textContent = d.error || 'Kalibrasyon başlatılamadı.';
+    return;
+  }
+  msg.textContent = '';
   poll();
 }
 
 async function clearPoints(){
   await fetch('/api/calib/clear', {method:'POST'});
+  document.getElementById('calibMsg').textContent = '';
   poll();
 }
 

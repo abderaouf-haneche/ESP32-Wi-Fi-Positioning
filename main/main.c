@@ -191,6 +191,8 @@ static void do_scan(uint8_t only_channel)
             recompute_model();
         } else if (s_calib_n == 0) {
             ESP_LOGW(TAG, "Calibration: target AP never seen, point discarded");
+        } else if (s_calib_count >= MAX_CALIB_POINTS) {
+            ESP_LOGW(TAG, "Calibration: table is full (%d points), point discarded", MAX_CALIB_POINTS);
         }
         s_calib_active = false;
     }
@@ -348,6 +350,12 @@ static esp_err_t calib_start_post(httpd_req_t *req)
 
     if (ok) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
+        if (s_calib_count >= MAX_CALIB_POINTS) {
+            xSemaphoreGive(s_lock);
+            httpd_resp_set_type(req, "application/json");
+            httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"Kalibrasyon tablosu dolu (16 nokta). Yeni ölçüm için noktaları sıfırlayın.\"}");
+            return ESP_OK;
+        }
         /* grab the target's current channel for fast single-channel scans */
         uint8_t ch = 0;
         for (int i = 0; i < MAX_TRACKED; i++)
