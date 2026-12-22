@@ -93,9 +93,28 @@
 <script>
 let selBssid = null;
 
+function cell(value, className){
+  const td = document.createElement('td');
+  if (className) td.className = className;
+  if (typeof value === 'string' || typeof value === 'number') td.textContent = String(value);
+  else td.appendChild(value);
+  return td;
+}
+
+function makeRow(cells){
+  const tr = document.createElement('tr');
+  for (const [value, className] of cells) tr.appendChild(cell(value, className));
+  return tr;
+}
+
 function rssiPill(r){
-  let c = r > -55 ? '#37d99a' : r > -70 ? '#ffcf5b' : '#ff5b6e';
-  return `<span class="pill" style="background:${c}22;color:${c}">${r.toFixed(1)}</span>`;
+  const c = r > -55 ? '#37d99a' : r > -70 ? '#ffcf5b' : '#ff5b6e';
+  const pill = document.createElement('span');
+  pill.className = 'pill';
+  pill.style.background = c + '22';
+  pill.style.color = c;
+  pill.textContent = r.toFixed(1);
+  return pill;
 }
 
 function selectAp(bssid){
@@ -114,18 +133,23 @@ async function poll(){
                            : 'varsayılan değerler — kalibre etmek için aşağıya bakın';
 
     // networks
-    const tb = document.getElementById('aps'); tb.innerHTML = '';
+    const tb = document.getElementById('aps');
+    tb.replaceChildren();
     d.aps.sort((a,b)=>b.rssi-a.rssi);
     for (const a of d.aps){
-      const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${a.ssid || '<gizli>'}</td>
-        <td class="mac">${a.bssid}</td>
-        <td>${rssiPill(a.rssi)}</td>
-        <td class="muted">${a.min}..${a.max}</td>
-        <td>${a.ch}</td>
-        <td>${a.dist.toFixed(2)} m</td>
-        <td><button class="ghost" onclick="selectAp('${a.bssid}')">Seç</button></td>`;
-      tb.appendChild(tr);
+      const button = document.createElement('button');
+      button.className = 'ghost';
+      button.textContent = 'Se\u00e7';
+      button.addEventListener('click', () => selectAp(a.bssid));
+      tb.appendChild(makeRow([
+        [a.ssid || '<gizli>'],
+        [a.bssid, 'mac'],
+        [rssiPill(a.rssi)],
+        [`${a.min}..${a.max}`, 'muted'],
+        [String(a.ch)],
+        [`${a.dist.toFixed(2)} m`],
+        [button]
+      ]));
     }
     document.getElementById('ap_count').textContent = `(${d.aps.length})`;
 
@@ -146,12 +170,16 @@ async function poll(){
     }
 
     // points
-    const pb = document.getElementById('points'); pb.innerHTML = '';
+    const pb = document.getElementById('points');
+    pb.replaceChildren();
     d.points.forEach((p,i)=>{
-      const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${i+1}</td><td>${p.distance.toFixed(2)}</td>
-        <td>${p.avg.toFixed(1)}</td><td class="muted">${p.min}..${p.max}</td><td>${p.samples}</td>`;
-      pb.appendChild(tr);
+      pb.appendChild(makeRow([
+        [String(i+1)],
+        [p.distance.toFixed(2)],
+        [p.avg.toFixed(1)],
+        [`${p.min}..${p.max}`, 'muted'],
+        [String(p.samples)]
+      ]));
     });
   } catch(e){ /* geçici tarama kesintisi, yoksay */ }
 }
