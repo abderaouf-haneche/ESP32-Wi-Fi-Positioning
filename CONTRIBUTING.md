@@ -30,7 +30,7 @@ returns a fixed JSON answer for `/api/scan`.
 - **Claims about accuracy need measurements:** real distances in metres next to the estimated ones.
 - No names, addresses or MAC addresses of other people's networks in issues and screenshots.
 - Shared data is protected by `s_lock`. Do not hold it while you send or scan.
-- New code, comments and commits in English. The page text is Turkish for now.
+- Code, comments, page text and commits are in English.
 
 ## AI-assisted contributions
 

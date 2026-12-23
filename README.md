@@ -1,101 +1,104 @@
-# WiFi RSSI Konum Bulucu (ESP32-S3, ESP-IDF)
+# Wi-Fi RSSI locator (ESP32-S3, ESP-IDF)
 
-Yakındaki WiFi router'larını tarar ve her biri için şunları yazdırır:
+Scans the Wi-Fi access points around the board and shows for each one:
 
-- **SSID** — ağ adı
-- **BSSID** — router'ın MAC adresi
-- **RSSI** — dBm cinsinden sinyal gücü (taramalar arası yumuşatılmış)
-- **Tahmini mesafe** (metre)
+- **SSID**: the network name
+- **BSSID**: the MAC address of the access point
+- **RSSI**: signal strength in dBm, smoothed between scans
+- **Estimated distance** in metres
 
-Cihaz **APSTA modunda** çalışır: kendi WiFi ağını (`ESP32-Konum`) açar ve
-üzerinde bir **web arayüzü** sunar; aynı anda çevreyi tarar. Telefon veya
-bilgisayardan bu ağa bağlanıp tarayıcıdan canlı veriyi görür, mesafe
-kalibrasyonunu buradan yaparsınız. Hiçbir dış router'a bağlanmak gerekmez.
+The board runs in **APSTA mode**: it opens its own Wi-Fi network (`ESP32-Locator`), serves a
+**web page** on it, and scans the surroundings at the same time. Join that network from a phone or
+a computer to watch the live data and to calibrate the distance. The board does not have to connect
+to any other network.
 
-## Web arayüzü ile kullanım
+## Using the web page
 
-1. Cihazı yükleyip çalıştırın (`idf.py -p COMx flash monitor`).
-2. Telefon/bilgisayarınızdan **ESP32-Konum** WiFi ağına bağlanın
-   (şifre **12345678**).
-3. Tarayıcıdan **http://192.168.4.1** adresini açın.
-4. Çevredeki ağların SSID, MAC, dBm (min..max aralığı), kanal ve tahmini
-   mesafesi canlı olarak listelenir.
+1. Flash and start the board (see [Build and flash](#build-and-flash)).
+2. Join the **ESP32-Locator** Wi-Fi network (password **12345678**).
+3. Open **http://192.168.4.1** in a browser.
+4. The nearby networks are listed live with SSID, MAC address, dBm (with the min..max range),
+   channel and estimated distance.
 
-### 10 saniyelik kalibrasyon
+The network name and password are the same on every board. Change `AP_SSID` and `AP_PASS` in
+`main/main.c` if that matters where you use it.
 
-Sinyal gücü aynı noktada bile dalgalandığı için kalibrasyon bir aralık toplar:
+### 10 second calibration
 
-1. Tablodan bir ağın yanındaki **Seç** düğmesine basın.
-2. O ağa olan gerçek mesafenizi metre olarak girin.
-3. **Ölçümü Başlat (10 sn)**'a basın ve 10 sn aynı noktada durun — cihaz
-   o süre boyunca hızlı tarama yapıp dBm örneklerini toplar, min/maks/ortalama
-   aralığını gösterir.
-4. Başka bir mesafeye geçip (örn. 1 m → 2 m → 4 m) tekrarlayın.
-5. En az 2 farklı mesafe ölçüldüğünde `RSSI@1m` ve `n` (yol kaybı üssü)
-   doğrusal regresyonla otomatik güncellenir; tüm mesafe tahminleri anında
-   düzelir. **Noktaları Sıfırla** ile baştan başlayabilirsiniz.
+Signal strength moves even when nothing else does, so each calibration point is measured over a
+period of time:
 
-Konumu bilinen 3 veya daha fazla router ("çapa" / anchor) `main.c` içindeki
-`ANCHORS[]` dizisine girilirse, kalibre edilmiş modelle trilaterasyon yapıp
-2 boyutlu konumu seri monitöre yazdırır.
+1. Press **Select** next to a network in the table.
+2. Enter your real distance to that access point in metres.
+3. Press **Start measurement (10 s)** and stay in the same spot. The board scans faster during that
+   time and shows the minimum, maximum and average of the dBm samples.
+4. Move to another distance and repeat, for example 1 m, 2 m and 4 m.
+5. After at least 2 different distances, `RSSI@1m` and `n` (the path loss exponent) are fitted by
+   linear regression, and all distance estimates use the new values. **Reset points** starts over.
 
-## Derleme ve yükleme
+The board keeps up to 16 points. They are lost when it restarts
+([#3](https://github.com/ozkanerbatuhan/ESP32-Wi-Fi-Positioning/issues/3)).
 
-"ESP-IDF 6.0 PowerShell" terminalini açın (veya
-`C:\Espressif\tools\Microsoft.v6.0.1.PowerShell_profile.ps1` dosyasını
-dot-source edin), sonra:
+## Build and flash
 
-```powershell
-cd d:\wifi-esp32
-idf.py set-target esp32s3   # sadece ilk seferde
+You need [ESP-IDF 6.0](https://docs.espressif.com/projects/esp-idf/en/v6.0/esp32s3/get-started/index.html).
+Open its terminal (or run its `export` script), then:
+
+```bash
+git clone https://github.com/ozkanerbatuhan/ESP32-Wi-Fi-Positioning
+cd ESP32-Wi-Fi-Positioning
+idf.py set-target esp32s3        # only the first time
 idf.py build
-idf.py -p COMx flash monitor   # COMx yerine kendi portunuzu yazın
+idf.py -p PORT flash monitor
 ```
 
-Portunuzu `Get-WmiObject Win32_SerialPort | Select Name,DeviceID` komutuyla
-veya Aygıt Yöneticisi'nden bulabilirsiniz.
+`PORT` is the serial port of the board:
 
-## Mesafe tahmini nasıl çalışıyor
+| System | Looks like | How to find it |
+|---|---|---|
+| Windows | `COM5` | Device Manager, "Ports (COM & LPT)" |
+| Linux | `/dev/ttyUSB0` or `/dev/ttyACM0` | `ls /dev/ttyUSB* /dev/ttyACM*` |
+| macOS | `/dev/cu.usbmodem1101` | `ls /dev/cu.*` |
 
-`main/main.c` içindeki log-mesafe yol kaybı (path loss) modeli:
+## How the distance is estimated
+
+The code uses the log-distance path loss model:
 
 ```
-mesafe = 10 ^ ((RSSI_AT_1M - rssi) / (10 * PATH_LOSS_EXPONENT))
+distance = 10 ^ ((RSSI@1m - rssi) / (10 * n))
 ```
 
-Ortamınıza göre kalibre edilmesi gereken iki sabit var:
+Two values depend on your surroundings. The calibration above sets both; until then the defaults in
+`main/main.c` are used:
 
-- `RSSI_AT_1M` (varsayılan −40 dBm): ESP32'yi router'dan tam 1 m uzakta
-  tutun ve ekrana yazılan yumuşatılmış dBm değerini okuyun; bu değeri kullanın.
-- `PATH_LOSS_EXPONENT` (varsayılan 2.7): 2.0 = açık alan, 3.0–3.5 = duvarlı
-  iç mekan. Yazdırılan mesafeler 2 m / 4 m / 8 m'de gerçeğe uyana kadar ayarlayın.
+- `RSSI@1m` (`s_rssi_at_1m`, default -40 dBm): the signal strength exactly 1 m from the access point.
+- `n` (`s_path_loss`, default 2.7): 2.0 is open space, 3.0 to 3.5 is indoors with walls.
 
-## Trilaterasyonu kurma
+## Position from several access points (planned)
 
-1. Programı bir kez yükleyip çalıştırın; tarama tablosundan router'larınızın
-   BSSID'lerini (MAC adreslerini) not edin.
-2. Her router'ın konumunu kendi koordinat sisteminizde metre cinsinden ölçün
-   (örn. odanın bir köşesi = orijin).
-3. `main/main.c` içindeki `ANCHORS[]` dizisini doldurun ve yeniden derleyin.
+The firmware stops at one distance per access point. Combining at least three access points with known
+positions into an x, y position is not written yet; see
+[#1](https://github.com/ozkanerbatuhan/ESP32-Wi-Fi-Positioning/issues/1).
 
-Bir taramada en az 3 çapa görünür olduğunda firmware
-`Estimated position: x=... y=...` satırını yazdırır.
+## What accuracy to expect
 
-## Doğruluk beklentileri
+RSSI moves by 5 dBm or more because of reflections, people walking by and the direction of the antenna.
+Expect an error of a few metres indoors. No measured accuracy figures have been published for this
+project yet. Ways to improve it:
 
-RSSI; çoklu yol yansımaları, hareket eden insanlar ve anten yönü nedeniyle
-±5 dBm veya daha fazla dalgalanır. Bu yüzden iç mekanda **2–5 m doğruluk**
-bekleyin — "hangi odadayım" sorusuna yeter, santimetre hassasiyetine yetmez.
-İyileştirmek için:
+- Average over more scans: lower `RSSI_EMA_ALPHA` in `main/main.c`.
+- Calibrate in the room where you will use it.
+- For better accuracy look at **Wi-Fi FTM (RTT)**, which the ESP32-S3 supports
+  (`esp_wifi_ftm_initiate_session`). It measures the round trip time instead of the signal strength, but
+  the access points have to support it.
+- Another way is **fingerprinting**: record the RSSI values at known spots and compare with them later.
 
-- Daha fazla taramayı ortalayın (`RSSI_EMA_ALPHA` değerini düşürün).
-- 3'ten fazla çapa kullanın; çözücü görünen tüm çapaları kullanır.
-- Ciddi doğruluk için **WiFi FTM (RTT)** düşünün — ESP32-S3 destekliyor
-  (`esp_wifi_ftm_initiate_session`); sinyal gücü yerine gidiş-dönüş süresini
-  ölçer (~1–2 m), ancak FTM destekleyen router'lar gerektirir. Alternatif:
-  **parmak izi (fingerprinting)** yöntemi — bilinen noktalarda RSSI
-  imzalarını kaydedin ve çalışma sırasında bunlarla eşleştirin.
+## Contributing
 
-## Lisans
+See [CONTRIBUTING.md](CONTRIBUTING.md). The
+[open issues](https://github.com/ozkanerbatuhan/ESP32-Wi-Fi-Positioning/issues) say what to change and
+which file to open.
 
-MIT, bkz. [LICENSE](LICENSE).
+## License
+
+MIT, see [LICENSE](LICENSE).

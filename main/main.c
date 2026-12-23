@@ -2,7 +2,7 @@
  * WiFi RSSI locator + web UI for ESP32-S3 (ESP-IDF)
  *
  * Runs in APSTA mode:
- *   - SoftAP "ESP32-Konum" hosts a web interface (http://192.168.4.1)
+ *   - SoftAP "ESP32-Locator" hosts a web interface (http://192.168.4.1)
  *   - STA interface continuously scans nearby access points
  *
  * The web UI shows every nearby router's SSID, BSSID (MAC), smoothed RSSI in
@@ -32,7 +32,7 @@
 static const char *TAG = "wifi_locator";
 
 /* ---- SoftAP config ---- */
-#define AP_SSID       "ESP32-Konum"
+#define AP_SSID       "ESP32-Locator"
 #define AP_PASS       "12345678"   /* >= 8 chars for WPA2 */
 #define AP_CHANNEL    1
 #define AP_MAX_CONN   4
@@ -353,7 +353,7 @@ static esp_err_t calib_start_post(httpd_req_t *req)
         if (s_calib_count >= MAX_CALIB_POINTS) {
             xSemaphoreGive(s_lock);
             httpd_resp_set_type(req, "application/json");
-            httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"Kalibrasyon tablosu dolu (16 nokta). Yeni ölçüm için noktaları sıfırlayın.\"}");
+            httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"The calibration table is full (16 points). Reset the points to measure again.\"}");
             return ESP_OK;
         }
         /* grab the target's current channel for fast single-channel scans */
