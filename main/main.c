@@ -2,7 +2,7 @@
  * WiFi RSSI locator + web UI for ESP32-S3 (ESP-IDF)
  *
  * Runs in APSTA mode:
- *   - SoftAP "ESP32-Locator" hosts a web interface (http://192.168.4.1)
+ *   - SoftAP "ESP32-Locator-XXXX" hosts a web interface (http://192.168.4.1)
  *   - STA interface continuously scans nearby access points
  *
  * The web UI shows every nearby router's SSID, BSSID (MAC), smoothed RSSI in
@@ -417,7 +417,7 @@ static void wifi_init_apsta(void)
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
 
-if (strlen(CONFIG_AP_PASSWORD) < 8) {
+    if (strlen(CONFIG_AP_PASSWORD) < 8) {
         ESP_LOGE(TAG, "CONFIG_AP_PASSWORD must be at least 8 characters for WPA2 (got %d)",
                  (int)strlen(CONFIG_AP_PASSWORD));
         abort();
@@ -426,8 +426,9 @@ if (strlen(CONFIG_AP_PASSWORD) < 8) {
     uint8_t mac[6];
     ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP));
 
+    /* An SSID has at most 32 bytes: cut a long prefix, never the MAC suffix. */
     char ssid[33];
-    snprintf(ssid, sizeof(ssid), "%s-%02X%02X", CONFIG_AP_SSID_PREFIX, mac[4], mac[5]);
+    snprintf(ssid, sizeof(ssid), "%.27s-%02X%02X", CONFIG_AP_SSID_PREFIX, mac[4], mac[5]);
 
     wifi_config_t ap = {
         .ap = {
@@ -445,6 +446,7 @@ if (strlen(CONFIG_AP_PASSWORD) < 8) {
     ESP_ERROR_CHECK(esp_wifi_start());
 
     ESP_LOGI(TAG, "SoftAP up: SSID '%s'  channel %d  -> http://192.168.4.1", ssid, CONFIG_AP_CHANNEL);
+}
 
 void app_main(void)
 {
@@ -462,4 +464,5 @@ void app_main(void)
     start_webserver();
 
     xTaskCreate(scan_task, "scan_task", 4096, NULL, 5, NULL);
-ESP_LOGI(TAG, "Ready. Connect to the board's Wi-Fi AP and open http://192.168.4.1"); }
+    ESP_LOGI(TAG, "Ready. Connect to the board's Wi-Fi network and open http://192.168.4.1");
+}
